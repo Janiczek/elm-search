@@ -14,7 +14,8 @@ suite =
     [ readmeExamples
     , onAllTypes stackSafety
     , floodFill
-    , dijkstraAllShortestPaths
+    , allShortestPaths
+    , dijkstraShortestPath
     , aStarShortestPath
     ]
 
@@ -273,9 +274,9 @@ shortestPath =
   }
 
 
-dijkstraAllShortestPaths : Test
-dijkstraAllShortestPaths =
-  Test.test "Dijkstra all shortest paths" <|
+allShortestPaths : Test
+allShortestPaths =
+  Test.test "All shortest paths" <|
     \() ->
       let
         ( bestPaths, _ ) =
@@ -312,6 +313,62 @@ dijkstraAllShortestPaths =
       Dict.get shortestPath.goal bestPaths
         |> Maybe.map List.reverse
         |> Expect.equal (Just shortestPath.expectedPath)
+
+
+dijkstraShortestPath : Test
+dijkstraShortestPath =
+  Test.test "Dijkstra shortest path" <|
+    \() ->
+      Search.search
+        { initTodos =
+            [ { node = shortestPath.start
+              , cost = 0
+              , path = [ shortestPath.start ]
+              }
+            ]
+        , initState = Set.empty
+        , type_ = Search.BestFirst .cost -- Similar to A* below but the heuristic is 0. Dijkstra is a degenerate version of A*!
+        , process =
+            \seen { node, cost, path } ->
+              if node == shortestPath.goal then
+                Return seen (List.reverse path)
+
+              else
+                let
+                  ( x, y ) =
+                    node
+                in
+                Continue
+                  { newState = Set.insert node seen
+                  , addedTodos =
+                      [ ( x - 1, y ), ( x + 1, y ), ( x, y - 1 ), ( x, y + 1 ) ]
+                        |> List.map
+                            (\nxy ->
+                              { node = nxy
+                              , cost = cost + 1
+                              , path = nxy :: path
+                              }
+                            )
+                  }
+        , prune =
+            Just
+              (\seen { node } ->
+                let
+                  ( x, y ) =
+                    node
+                in
+                (x < shortestPath.minX)
+                  || (y < shortestPath.minY)
+                  || (x > shortestPath.maxX)
+                  || (y > shortestPath.maxY)
+                  || Set.member node shortestPath.walls
+                  || Set.member node seen
+              )
+        }
+        |> Expect.equal
+            ( Set.fromList [ ( 0, 0 ), ( 0, 1 ), ( 1, 1 ), ( 2, 1 ), {- wrong guess -} ( 3, 0 ), ( 3, 1 ), ( 3, 2 ), ( 3, 3 ), {- wrong guess -} ( 4, 0 ) ]
+            , Just shortestPath.expectedPath
+            )
 
 
 aStarShortestPath : Test
