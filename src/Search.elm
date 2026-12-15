@@ -1,6 +1,5 @@
 module Search exposing
-  ( Outcome(..)
-  , Step(..)
+  ( Step(..)
   , Type(..)
   , search
   )
@@ -11,18 +10,13 @@ module Search exposing
 import Queue exposing (Queue)
 
 
-type Step todo state result
-  = Return state result
+type Step todo state returnValue
+  = Return state returnValue
   | Continue
       { newState : state
       , addedTodos : List todo
       }
   | Stop state
-
-
-type Outcome state result
-  = Found state result
-  | NotFound state
 
 
 type Type
@@ -34,10 +28,10 @@ search :
   { initTodos : List todo
   , initState : state
   , type_ : Type
-  , process : state -> todo -> Step todo state result
+  , process : state -> todo -> Step todo state returnValue
   , prune : Maybe (state -> todo -> Bool)
   }
-  -> Outcome state result
+  -> ( state, Maybe returnValue )
 search r =
   let
     prune =
@@ -59,15 +53,15 @@ search r =
 {-| Stack, `addedTodos ++ rest`, we can use a List
 -}
 depthFirst :
-  (state -> todo -> Step todo state result)
+  (state -> todo -> Step todo state returnValue)
   -> (state -> todo -> Bool)
   -> state
   -> List todo
-  -> Outcome state result
+  -> ( state, Maybe returnValue )
 depthFirst process prune state todos =
   case todos of
     [] ->
-      NotFound state
+      ( state, Nothing )
 
     todo :: rest ->
       if prune state todo then
@@ -75,11 +69,11 @@ depthFirst process prune state todos =
 
       else
         case process state todo of
-          Return newState result ->
-            Found newState result
+          Return newState returnValue ->
+            ( newState, Just returnValue )
 
           Stop newState ->
-            NotFound newState
+            ( newState, Nothing )
 
           Continue new ->
             depthFirst
@@ -92,11 +86,11 @@ depthFirst process prune state todos =
 {-| Queue, idealistically `rest ++ addedTodos`, would be inefficient so let's use a real queue
 -}
 breadthFirst :
-  (state -> todo -> Step todo state result)
+  (state -> todo -> Step todo state returnValue)
   -> (state -> todo -> Bool)
   -> state
   -> Queue todo
-  -> Outcome state result
+  -> ( state, Maybe returnValue )
 breadthFirst process prune state todos =
   let
     ( maybeTodo, rest ) =
@@ -104,7 +98,7 @@ breadthFirst process prune state todos =
   in
   case maybeTodo of
     Nothing ->
-      NotFound state
+      ( state, Nothing )
 
     Just todo ->
       if prune state todo then
@@ -112,11 +106,11 @@ breadthFirst process prune state todos =
 
       else
         case process state todo of
-          Return newState result ->
-            Found newState result
+          Return newState returnValue ->
+            ( newState, Just returnValue )
 
           Stop newState ->
-            NotFound newState
+            ( newState, Nothing )
 
           Continue new ->
             breadthFirst
