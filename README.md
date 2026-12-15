@@ -4,9 +4,6 @@ A library for breadth-first search (BFS) and depth-first search (DFS).
 
 Uses the ["List of TODOs" pattern](https://martin.janiczek.cz/2023/06/27/fp-pattern-list-of-todos.html) from my blog.
 
-DFS is usually great for searches for any solution (or any at a given depth),
-while BFS is nice for finding shortest paths.
-
 The library can be used for both exhaustive and early-returning searches.
 
 ## Examples

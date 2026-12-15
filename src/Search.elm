@@ -1,8 +1,16 @@
 module Search exposing
-  ( Step(..)
+  ( search
   , Type(..)
-  , search
+  , Step(..)
   )
+
+{-|
+
+@docs search
+@docs Type
+@docs Step
+
+-}
 
 -- TODO priority queue variant
 -- TODO see the whole list of todos at once in process()?
@@ -10,20 +18,59 @@ module Search exposing
 import Queue exposing (Queue)
 
 
+{-| Outcome of processing a single Todo.
+
+**Return** stops the search with a return value.
+
+**Stop** stops the search without a return value.
+
+**Continue** updates the state and adds new Todos to process.
+
+-}
 type Step todo state returnValue
   = Return state returnValue
+  | Stop state
   | Continue
       { newState : state
       , addedTodos : List todo
       }
-  | Stop state
 
 
+{-| **DepthFirst** search adds Todos to the front of the list (so the first of them
+immediately gets processed):
+
+    [1,2,3] -> (process 1) Continue [99,100] -> [99,100,2,3]
+
+**BreadthFirst** search adds Todos to the back of the queue (so they only get
+processed after all previously added Todos get processed):
+
+    [1,2,3] -> (process 1) Continue [99,100] -> [2,3,99,100]
+
+-}
 type Type
   = DepthFirst
   | BreadthFirst
 
 
+{-| Start a search.
+
+**type\_** determines whether this search will be Breadth-first or Depth-first.
+See [`Type`](#Type).
+
+**process** is the function that looks at a specific Todo and determines what
+happens next. See [`Step`](#Step).
+
+**prune** can optionally skip each Todo based on the current State and contents
+of the Todo. Returning True here skips the considered Todo. (Note: when you
+don't use state at all in the prune predicate, it can be more efficient to not
+add such Todos at all when `Continue`ing.)
+
+**The return value** is the final returned State and, optionally, the return value
+given in the `Return` Step.
+
+For examples see [`README.md`](/) or the test suite.
+
+-}
 search :
   { initTodos : List todo
   , initState : state
