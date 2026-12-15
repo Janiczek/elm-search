@@ -6,8 +6,9 @@ module Search exposing
   )
 
 -- TODO priority queue variant
--- TODO actually just a queue for BFS would also be nice
 -- TODO see the whole list of todos at once in process()?
+
+import Queue exposing (Queue)
 
 
 type Step todo state result
@@ -38,42 +39,39 @@ search :
   }
   -> Outcome state result
 search r =
-  actuallySearch
-    (case r.type_ of
-      DepthFirst ->
-        \rest newTodos -> newTodos ++ rest
+  let
+    prune =
+      case r.prune of
+        Nothing ->
+          \_ _ -> False
 
-      BreadthFirst ->
-        \rest newTodos -> rest ++ newTodos
-    )
-    r.process
-    (case r.prune of
-      Nothing ->
-        \_ _ -> False
+        Just pruneFn ->
+          pruneFn
+  in
+  case r.type_ of
+    BreadthFirst ->
+      breadthFirst r.process prune r.initState (Queue.fromList r.initTodos)
 
-      Just pruneFn ->
-        pruneFn
-    )
-    r.initState
-    r.initTodos
+    DepthFirst ->
+      depthFirst r.process prune r.initState r.initTodos
 
 
-actuallySearch :
-  (List todo -> List todo -> List todo)
-  -> (state -> todo -> Step todo state result)
+{-| Stack, `addedTodos ++ rest`, we can use a List
+-}
+depthFirst :
+  (state -> todo -> Step todo state result)
   -> (state -> todo -> Bool)
   -> state
   -> List todo
   -> Outcome state result
-actuallySearch addToRest process prune state todos =
+depthFirst process prune state todos =
   case todos of
     [] ->
       NotFound state
 
     todo :: rest ->
       if prune state todo then
-        -- skip processing this todo
-        actuallySearch addToRest process prune state rest
+        depthFirst process prune state rest
 
       else
         case process state todo of
@@ -84,9 +82,45 @@ actuallySearch addToRest process prune state todos =
             NotFound newState
 
           Continue new ->
-            actuallySearch
-              addToRest
+            depthFirst
               process
               prune
               new.newState
-              (addToRest rest new.addedTodos)
+              (new.addedTodos ++ rest)
+
+
+{-| Queue, idealistically `rest ++ addedTodos`, would be inefficient so let's use a real queue
+-}
+breadthFirst :
+  (state -> todo -> Step todo state result)
+  -> (state -> todo -> Bool)
+  -> state
+  -> Queue todo
+  -> Outcome state result
+breadthFirst process prune state todos =
+  let
+    ( maybeTodo, rest ) =
+      Queue.dequeue todos
+  in
+  case maybeTodo of
+    Nothing ->
+      NotFound state
+
+    Just todo ->
+      if prune state todo then
+        breadthFirst process prune state rest
+
+      else
+        case process state todo of
+          Return newState result ->
+            Found newState result
+
+          Stop newState ->
+            NotFound newState
+
+          Continue new ->
+            breadthFirst
+              process
+              prune
+              new.newState
+              (List.foldl Queue.enqueue rest new.addedTodos)
