@@ -1,7 +1,7 @@
 {
     "type": "package",
     "name": "Janiczek/elm-search",
-    "summary": "Depth-first search (DFS), breadth-first search (BFS), informed search like A* using Priority Queue",
+    "summary": "Depth-first search (DFS), breadth-first search (BFS), informed (A*-like)",
     "license": "BSD-3-Clause",
     "version": "1.0.0",
     "exposed-modules": [
