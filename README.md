@@ -1,6 +1,6 @@
 # elm-search
 
-A library for breadth-first search (BFS) and depth-first search (DFS).
+A library for breadth-first search (BFS), depth-first search (DFS) and informed search like A* using Priority Queue.
 
 Uses the ["List of TODOs" pattern](https://martin.janiczek.cz/2023/06/27/fp-pattern-list-of-todos.html) from my blog.
 
@@ -240,7 +240,7 @@ budget: 1
 budget: 0
 ```
 
-irregarless of the Todos seen by each step. (It wouldn't have worked in the intended way if
+irregardless of the Todos seen by each step. (It wouldn't have worked in the intended way if
 you put the budget inside the Todos themselves.)
 
 ## No-AI declaration

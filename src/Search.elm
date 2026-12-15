@@ -15,6 +15,7 @@ module Search exposing
 -- TODO priority queue variant
 -- TODO see the whole list of todos at once in process()?
 
+import MinPriorityQueue exposing (MinPriorityQueue)
 import Queue exposing (Queue)
 
 
@@ -46,10 +47,16 @@ processed after all previously added Todos get processed):
 
     [1,2,3] -> (process 1) Continue [99,100] -> [2,3,99,100]
 
+**BestFirst** search uses a heuristic: it will pick up the Todos with for which it gives the smallest Float:
+
+    -- assuming a heuristic preferring evens over odds and small numbers over large ones:
+    [1,2,3] -> [2,1,3] -> (process 2) Continue [99,100] -> [100,1,3,99]
+
 -}
-type Type
+type Type todo
   = DepthFirst
   | BreadthFirst
+  | BestFirst (todo -> Float)
 
 
 {-| Start a search.
@@ -74,7 +81,7 @@ For examples see [`README.md`](/) or the test suite.
 search :
   { initTodos : List todo
   , initState : state
-  , type_ : Type
+  , type_ : Type todo
   , process : state -> todo -> Step todo state returnValue
   , prune : Maybe (state -> todo -> Bool)
   }
@@ -95,6 +102,9 @@ search r =
 
     DepthFirst ->
       depthFirst r.process prune r.initState r.initTodos
+
+    BestFirst toPriority ->
+      bestFirst toPriority r.process prune r.initState (MinPriorityQueue.fromList toPriority r.initTodos)
 
 
 {-| Stack, `addedTodos ++ rest`, we can use a List
@@ -165,3 +175,38 @@ breadthFirst process prune state todos =
               prune
               new.newState
               (List.foldl Queue.enqueue rest new.addedTodos)
+
+
+{-| Priority queue, picks the item with the min priority next.
+-}
+bestFirst :
+  (todo -> Float)
+  -> (state -> todo -> Step todo state returnValue)
+  -> (state -> todo -> Bool)
+  -> state
+  -> MinPriorityQueue todo
+  -> ( state, Maybe returnValue )
+bestFirst toPriority process prune state todos =
+  case MinPriorityQueue.dequeue todos of
+    Nothing ->
+      ( state, Nothing )
+
+    Just ( todo, rest ) ->
+      if prune state todo then
+        bestFirst toPriority process prune state rest
+
+      else
+        case process state todo of
+          Return newState returnValue ->
+            ( newState, Just returnValue )
+
+          Stop newState ->
+            ( newState, Nothing )
+
+          Continue new ->
+            bestFirst
+              toPriority
+              process
+              prune
+              new.newState
+              (List.foldl (MinPriorityQueue.enqueue toPriority) rest new.addedTodos)

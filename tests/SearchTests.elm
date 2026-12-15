@@ -12,9 +12,10 @@ suite : Test
 suite =
   Test.describe "Search"
     [ readmeExamples
-    , onBothTypes stackSafety
+    , onAllTypes stackSafety
     , floodFill
-    , dijkstraShortestPath
+    , dijkstraAllShortestPaths
+    , aStarShortestPath
     ]
 
 
@@ -166,15 +167,16 @@ readmeExamples =
     ]
 
 
-onBothTypes : (String -> Search.Type -> Test) -> Test
-onBothTypes toTest =
+onAllTypes : (String -> Search.Type Float -> Test) -> Test
+onAllTypes toTest =
   Test.concat
     [ toTest " (BFS)" BreadthFirst
     , toTest " (DFS)" DepthFirst
+    , toTest " (best-first)" (BestFirst identity)
     ]
 
 
-stackSafety : String -> Search.Type -> Test
+stackSafety : String -> Search.Type Float -> Test
 stackSafety labelSuffix searchType =
   Test.test ("Stack safety" ++ labelSuffix) <|
     \() ->
@@ -250,11 +252,8 @@ floodFill =
     ]
 
 
-dijkstraShortestPath : Test
-dijkstraShortestPath =
-  let
-    walls : Set ( Int, Int )
-    walls =
+shortestPath =
+  { walls =
       {-
          .##....
          ....##.
@@ -262,27 +261,27 @@ dijkstraShortestPath =
          ###...#
       -}
       Set.fromList [ ( 1, 0 ), ( 2, 0 ), ( 4, 1 ), ( 5, 1 ), ( 0, 2 ), ( 1, 2 ), ( 2, 2 ), ( 4, 2 ), ( 0, 3 ), ( 1, 3 ), ( 2, 3 ), ( 6, 3 ) ]
-
-    start : ( Int, Int )
-    start =
-      ( 0, 0 )
-
-    goal : ( Int, Int )
-    goal =
-      ( 4, 3 )
-
-    expectedPath : List ( Int, Int )
-    expectedPath =
+  , start = ( 0, 0 )
+  , goal = ( 4, 3 )
+  , minX = 0
+  , maxX = 6
+  , minY = 0
+  , maxY = 3
+  , expectedPath =
       -- takes 7 steps (the other path takes 13)
       [ ( 0, 0 ), ( 0, 1 ), ( 1, 1 ), ( 2, 1 ), ( 3, 1 ), ( 3, 2 ), ( 3, 3 ), ( 4, 3 ) ]
-  in
-  Test.test "Dijkstra shortest path" <|
+  }
+
+
+dijkstraAllShortestPaths : Test
+dijkstraAllShortestPaths =
+  Test.test "Dijkstra all shortest paths" <|
     \() ->
       let
         ( bestPaths, _ ) =
           Search.search
-            { initTodos = [ ( start, [ start ] ) ]
-            , initState = Dict.singleton start [ start ]
+            { initTodos = [ ( shortestPath.start, [ shortestPath.start ] ) ]
+            , initState = Dict.singleton shortestPath.start [ shortestPath.start ]
             , type_ = Search.BreadthFirst
             , process =
                 \bestPath ( ( x, y ) as xy, path ) ->
@@ -295,11 +294,11 @@ dijkstraShortestPath =
             , prune =
                 Just
                   (\bestPath ( ( x, y ) as xy, path ) ->
-                    (x < 0)
-                      || (y < 0)
-                      || (x > 6)
-                      || (y > 3)
-                      || Set.member xy walls
+                    (x < shortestPath.minX)
+                      || (y < shortestPath.minY)
+                      || (x > shortestPath.maxX)
+                      || (y > shortestPath.maxY)
+                      || Set.member xy shortestPath.walls
                       || (case Dict.get xy bestPath of
                             Nothing ->
                               False
@@ -310,6 +309,73 @@ dijkstraShortestPath =
                   )
             }
       in
-      Dict.get goal bestPaths
+      Dict.get shortestPath.goal bestPaths
         |> Maybe.map List.reverse
-        |> Expect.equal (Just expectedPath)
+        |> Expect.equal (Just shortestPath.expectedPath)
+
+
+aStarShortestPath : Test
+aStarShortestPath =
+  Test.test "A* shortest path" <|
+    \() ->
+      let
+        -- This needs to never overestimate the actual cost and be consistent.
+        -- Manhattan distance works for orthogonal moves in this example.
+        heuristicToGoal : ( Int, Int ) -> Float
+        heuristicToGoal xy =
+          toFloat (manhattanDistance shortestPath.goal xy)
+
+        manhattanDistance : ( Int, Int ) -> ( Int, Int ) -> Int
+        manhattanDistance ( x1, y1 ) ( x2, y2 ) =
+          abs (x1 - x2) + abs (y1 - y2)
+      in
+      Search.search
+        { initTodos =
+            [ { node = shortestPath.start
+              , cost = 0
+              , path = [ shortestPath.start ]
+              }
+            ]
+        , initState = Set.empty
+        , type_ = Search.BestFirst (\{ node, cost } -> cost + heuristicToGoal node)
+        , process =
+            \seen { node, cost, path } ->
+              if node == shortestPath.goal then
+                Return seen (List.reverse path)
+
+              else
+                let
+                  ( x, y ) =
+                    node
+                in
+                Continue
+                  { newState = Set.insert node seen
+                  , addedTodos =
+                      [ ( x - 1, y ), ( x + 1, y ), ( x, y - 1 ), ( x, y + 1 ) ]
+                        |> List.map
+                            (\nxy ->
+                              { node = nxy
+                              , cost = cost + 1
+                              , path = nxy :: path
+                              }
+                            )
+                  }
+        , prune =
+            Just
+              (\seen { node } ->
+                let
+                  ( x, y ) =
+                    node
+                in
+                (x < shortestPath.minX)
+                  || (y < shortestPath.minY)
+                  || (x > shortestPath.maxX)
+                  || (y > shortestPath.maxY)
+                  || Set.member node shortestPath.walls
+                  || Set.member node seen
+              )
+        }
+        |> Expect.equal
+            ( Set.fromList [ ( 0, 0 ), ( 0, 1 ), ( 1, 1 ), ( 2, 1 ), ( 3, 1 ), ( 3, 2 ), ( 3, 3 ) ]
+            , Just shortestPath.expectedPath
+            )
